@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>動態 TradingView 自訂清單（支援自動儲存）</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 20px;
+      background-color: #f5f5f5;
+    }
+    .control-panel {
+      background: white;
+      padding: 15px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    }
+    input, button {
+      padding: 8px 12px;
+      font-size: 14px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      margin-right: 5px;
+    }
+    button {
+      background-color: #007bff;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #0056b3;
+    }
+    button.delete-btn {
+      background-color: #dc3545;
+    }
+    button.delete-btn:hover {
+      background-color: #bd2130;
+    }
+    .chart-wrapper {
+      height: 500px;
+      background: white;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="control-panel">
+    <h3>📊 自訂股票清單控制台（會自動儲存紀錄）</h3>
+    <input type="text" id="tickerInput" placeholder="例如: NASDAQ:NVDA" value="NASDAQ:NVDA">
+    <input type="text" id="nameInput" placeholder="顯示名稱: NVIDIA" value="NVIDIA">
+    <button onclick="addStock()">➕ 新增股票</button>
+    <button class="delete-btn" onclick="removeLastStock()">➖ 移除最後一檔</button>
+    <button style="background-color: #6c757d;" onclick="resetToDefault()">🔄 恢復出廠預設</button>
+  </div>
+
+  <div class="chart-wrapper">
+    <div id="tv-widget-container" class="tradingview-widget-container">
+      <div class="tradingview-widget-container__widget"></div>
+    </div>
+  </div>
+
+  <script type="text/javascript">
+    // 1. 定義初始的預設清單
+    const defaultSymbols = [
+      ["Apple", "NASDAQ:AAPL|1D"],
+      ["Google", "NASDAQ:GOOGL|1D"],
+      ["Microsoft", "NASDAQ:MSFT|1D"]
+    ];
+
+    // 2. 初始化：優先從瀏覽器的 localStorage 讀取舊資料，如果沒有，才使用預設清單
+    let currentSymbols = [];
+    const savedSymbols = localStorage.getItem('myTradingViewSymbols');
+    
+    if (savedSymbols) {
+      currentSymbols = JSON.parse(savedSymbols); // 將字串轉換回陣列
+    } else {
+      currentSymbols = [...defaultSymbols]; // 複製預設清單
+    }
+
+    // 3. 核心功能：動態生成並渲染 TradingView 小工具
+    function renderTradingViewWidget() {
+      const container = document.getElementById('tv-widget-container');
+      container.innerHTML = '<div class="tradingview-widget-container__widget"></div>';
+
+      const script = document.createElement('script');
+      script.type = 'text/javascript';
+      script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-symbol-overview.js';
+      script.async = true;
+
+      const config = {
+        "lineWidth": 2,
+        "lineType": 0,
+        "chartType": "area",
+        "fontColor": "rgb(106, 109, 120)",
+        "gridLineColor": "rgba(46, 46, 46, 0.06)",
+        "volumeUpColor": "rgba(34, 171, 148, 0.5)",
+        "volumeDownColor": "rgba(247, 82, 95, 0.5)",
+        "backgroundColor": "#ffffff",
+        "widgetFontColor": "#0F0F0F",
+        "upColor": "#22ab94",
+        "downColor": "#f7525f",
+        "borderUpColor": "#22ab94",
+        "borderDownColor": "#f7525f",
+        "wickUpColor": "#22ab94",
+        "wickDownColor": "#f7525f",
+        "colorTheme": "light",
+        "isTransparent": false,
+        "locale": "en",
+        "chartOnly": false,
+        "scalePosition": "right",
+        "scaleMode": "Normal",
+        "fontFamily": "-apple-system, BlinkMacSystemFont, Trebuchet MS, Roboto, Ubuntu, sans-serif",
+        "valuesTracking": "1",
+        "changeMode": "price-and-percent",
+        "symbols": currentSymbols,
+        "dateRanges": ["1d|1", "1m|30", "3m|60", "12m|1D", "60m|1W", "all|1M"],
+        "fontSize": "10",
+        "headerFontSize": "medium",
+        "autosize": true,
+        "width": "100%",
+        "height": "100%",
+        "noTimeScale": false,
+        "hideDateRanges": false,
+        "hideMarketStatus": false,
+        "hideSymbolLogo": false
+      };
+
+      script.text = JSON.stringify(config);
+      container.appendChild(script);
+    }
+
+    // 儲存目前清單到 localStorage 的輔助函式
+    function saveToLocalStorage() {
+      localStorage.setItem('myTradingViewSymbols', JSON.stringify(currentSymbols));
+    }
+
+    // 4. 前端按鈕事件：新增股票
+    function addStock() {
+      const ticker = document.getElementById('tickerInput').value.trim();
+      const name = document.getElementById('nameInput').value.trim();
+
+      if (!ticker || !name) {
+        alert("請輸入完整的股票代碼與名稱！");
+        return;
+      }
+
+      const formattedTicker = ticker.includes('|') ? ticker : `${ticker}|1D`;
+
+      currentSymbols.push([name, formattedTicker]);
+      
+      saveToLocalStorage();       // 儲存到瀏覽器
+      renderTradingViewWidget();  // 重新畫圖表
+    }
+
+    // 5. 前端按鈕事件：移除最後一檔股票
+    function removeLastStock() {
+      if (currentSymbols.length <= 1) {
+        alert("至少要保留一檔股票喔！");
+        return;
+      }
+      currentSymbols.pop();
+      
+      saveToLocalStorage();       // 儲存到瀏覽器
+      renderTradingViewWidget();  // 重新畫圖表
+    }
+
+    // 6. 加碼功能：重設按鈕（免得使用者把清單玩壞了沒辦法復原）
+    function resetToDefault() {
+      if (confirm("確定要清空自訂清單，恢復成預設的 Apple、Google、Microsoft 嗎？")) {
+        currentSymbols = [...defaultSymbols];
+        saveToLocalStorage();
+        renderTradingViewWidget();
+      }
+    }
+
+    // 7. 網頁載入時，直接執行第一次渲染（此時 currentSymbols 已經是讀取完舊紀錄的狀態）
+    window.onload = renderTradingViewWidget;
+  </script>
+</body>
+</html>
